@@ -83,6 +83,12 @@
   .savings-base-row { margin-bottom: 4px; }
   .savings-base-amount { cursor: pointer; border-bottom: 1px dotted currentColor; font-family: 'Share Tech Mono', monospace; }
   .savings-withdraw-btn { background: linear-gradient(135deg, #D98C7A, #FF5C7A) !important; }
+  .sav-month { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  .sav-month-name { font-size: 14.5px; text-transform: capitalize; }
+  .sav-month-detail { font-size: 11px; color: var(--muted); }
+  .sav-month-balance { font-family: 'Share Tech Mono', monospace; font-size: 14.5px; white-space: nowrap; color: var(--gold); text-shadow: 0 0 6px var(--glow); }
+  .sav-month.current { background: var(--gold-bg); border-left: 2px solid var(--gold); border-radius: 4px; }
+  .sav-month.current .sav-month-name::after { content: " · ce mois"; color: var(--gold); font-size: 11px; text-transform: none; }
 
   .copy-btn {
     width: 100%; padding: 9px; margin-bottom: 18px; border-radius: 7px;
@@ -505,7 +511,11 @@
       <div class="notes-hint">Tape sur le montant pour le modifier — utile si tu veux ajuster ton point de départ.</div>
     </div>
 
-    <div class="section-title expense" style="margin-top:20px;">Retirer de l'épargne</div>
+    <div class="section-title transfer" style="margin-top:20px;">Solde fin de mois</div>
+    <div class="notes-hint">Projection : montant de base + transferts − retraits, cumulés jusqu'à la fin de chaque mois.</div>
+    <div id="savingsMonthlyList"></div>
+
+    <div class="section-title expense" style="margin-top:24px;">Retirer de l'épargne</div>
     <div class="row2">
       <div class="field"><input type="text" id="savingsWithdrawLabel" placeholder="Intitulé (ex: Réparation vélo)"></div>
       <div class="field field-with-btn" style="max-width:140px;">
@@ -789,9 +799,72 @@ function computeSavingsBalance() {
   return (data.savings.base || 0) + transfersTotal - withdrawalsTotal;
 }
 
+// Solde d'épargne à la fin de chaque mois : base + transferts − retraits, cumulés.
+// La plage va du premier mouvement (ou du mois en cours s'il est antérieur) jusqu'au
+// dernier mois contenant une transaction, pour couvrir un budget préparé à l'avance.
+function computeSavingsByMonth() {
+  const net = {};
+  const bump = (key, field, amount) => {
+    if (!net[key]) net[key] = { in: 0, out: 0 };
+    net[key][field] += amount;
+  };
+  for (const t of data.transactions) {
+    if (t.type === "transfer") bump(t.date.slice(0, 7), "in", t.amount);
+  }
+  for (const w of (data.savings.withdrawals || [])) bump(w.date.slice(0, 7), "out", w.amount);
+
+  const moveKeys = Object.keys(net).sort();
+  if (moveKeys.length === 0) return [];
+  const nowKey = monthKey(new Date());
+  const firstKey = moveKeys[0] < nowKey ? moveKeys[0] : nowKey;
+  const lastKey = data.transactions.map(t => t.date.slice(0, 7)).concat(moveKeys).sort().pop();
+
+  let [y, m] = firstKey.split("-").map(Number);
+  let balance = data.savings.base || 0;
+  const rows = [];
+  for (;;) {
+    const key = y + "-" + String(m).padStart(2, "0");
+    const mv = net[key] || { in: 0, out: 0 };
+    balance += mv.in - mv.out;
+    rows.push({ key, in: mv.in, out: mv.out, balance });
+    if (key >= lastKey) break;
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+  return rows;
+}
+
+function renderSavingsMonthly() {
+  const el = $("savingsMonthlyList");
+  el.innerHTML = "";
+  const rows = computeSavingsByMonth();
+  if (rows.length === 0) {
+    el.innerHTML = '<div class="empty">Aucun transfert vers l\'épargne pour l\'instant.</div>';
+    return;
+  }
+  const nowKey = monthKey(new Date());
+  for (const r of rows) {
+    const [y, m] = r.key.split("-").map(Number);
+    const parts = [];
+    if (r.in > 0) parts.push("+" + fmt(r.in));
+    if (r.out > 0) parts.push("−" + fmt(r.out));
+    const row = document.createElement("div");
+    row.className = "sav-month" + (r.key === nowKey ? " current" : "");
+    row.innerHTML = `
+      <div>
+        <div class="sav-month-name">${escapeHtml(monthLabelStr(new Date(y, m - 1, 1)))}</div>
+        <div class="sav-month-detail">${parts.length ? parts.join(" · ") : "aucun mouvement"}</div>
+      </div>
+      <div class="sav-month-balance">${fmt(r.balance)}</div>
+    `;
+    el.appendChild(row);
+  }
+}
+
 function renderSavings() {
   $("savingsBalance").textContent = fmt(computeSavingsBalance());
   $("savingsBaseAmount").textContent = fmt(data.savings.base || 0);
+  renderSavingsMonthly();
 
   const transfers = data.transactions.filter(t => t.type === "transfer").map(t => ({
     kind: "transfer", id: t.id, label: t.label, amount: t.amount, date: t.date

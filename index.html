@@ -90,6 +90,12 @@
   .sav-month.current { background: var(--gold-bg); border-left: 2px solid var(--gold); border-radius: 4px; }
   .sav-month.current .sav-month-name::after { content: " · ce mois"; color: var(--gold); font-size: 11px; text-transform: none; }
 
+  .carry-card { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 12px; margin-bottom: 4px; border: 1px solid rgba(78,240,168,0.4); border-radius: 8px; background: var(--green-bg); box-shadow: 0 0 12px rgba(78,240,168,0.12); }
+  .carry-title { font-size: 14.5px; font-weight: 600; }
+  .carry-sub { font-size: 11px; color: var(--muted); }
+  .carry-amount { font-family: 'Share Tech Mono', monospace; font-size: 15px; color: var(--green); cursor: pointer; border-bottom: 1px dotted currentColor; white-space: nowrap; }
+  .carry-suggest { background: none; border: none; color: var(--gold); font-family: 'Rajdhani', sans-serif; font-size: 12px; cursor: pointer; padding: 4px 0 0; text-decoration: underline; }
+
   .copy-btn {
     width: 100%; padding: 9px; margin-bottom: 18px; border-radius: 7px;
     border: 1px dashed var(--muted); background: none; color: var(--muted);
@@ -407,6 +413,9 @@
         <button class="copy-btn" id="copySpecificConfirm">Copier</button>
       </div>
 
+      <div class="section-title income">Report du mois précédent</div>
+      <div id="carryBox"></div>
+
       <div class="section-title income">Revenus</div>
       <div id="incomeList"></div>
 
@@ -577,7 +586,7 @@
 </script>
 <script>
 const STORAGE_KEY = "bluecoins-lite:v1";
-let data = { transactions: [], noteLists: [], savings: { base: 0, withdrawals: [] } };
+let data = { transactions: [], noteLists: [], savings: { base: 0, withdrawals: [] }, carryovers: {} };
 let currentMonth = new Date(); currentMonth.setDate(1);
 let currentType = "expense";
 let currentNoteType = "expense";
@@ -647,6 +656,7 @@ async function load() {
   }
   if (!Array.isArray(data.savings.withdrawals)) data.savings.withdrawals = [];
   if (typeof data.savings.base !== "number") data.savings.base = 0;
+  if (!data.carryovers || typeof data.carryovers !== "object") data.carryovers = {};
   currentListId = data.noteLists[0].id;
   render();
 }
@@ -674,6 +684,70 @@ function showToast(msg) {
   setTimeout(() => t.classList.remove("show"), 1800);
 }
 
+// Report : montant resté sur le compte avant le salaire du mois (saisi à la main, par mois).
+function getCarryover(d) {
+  const v = data.carryovers && data.carryovers[monthKey(d)];
+  return typeof v === "number" ? v : 0;
+}
+
+function renderCarryover() {
+  const el = $("carryBox");
+  const key = monthKey(currentMonth);
+  const amount = getCarryover(currentMonth);
+  const prev = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1);
+  const prevKey = monthKey(prev);
+  const prevHasData = txnsForMonth(prev).length > 0 || typeof data.carryovers[prevKey] === "number";
+  let prevRest = 0;
+  if (prevHasData) {
+    for (const t of txnsForMonth(prev)) prevRest += (t.type === "income" ? t.amount : -t.amount);
+    prevRest += getCarryover(prev);
+  }
+  el.innerHTML = `
+    <div class="carry-card">
+      <div>
+        <div class="carry-title">Reste sur le compte</div>
+        <div class="carry-sub">avant le nouveau salaire — compté dans le Reste</div>
+      </div>
+      <div class="carry-amount" id="carryAmount">${fmt(amount)}</div>
+    </div>
+    ${prevHasData ? `<button class="carry-suggest" id="carrySuggest">↳ Reprendre le reste de ${escapeHtml(monthLabelStr(prev))} (${fmt(prevRest)})</button>` : ""}
+  `;
+  $("carryAmount").addEventListener("click", (e) => {
+    const amountEl = e.currentTarget;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.className = "inline-amount-input";
+    input.value = amount;
+    amountEl.replaceWith(input);
+    input.focus();
+    input.select();
+    let committed = false;
+    const commit = () => {
+      if (committed) return;
+      committed = true;
+      const val = safeEval(input.value);
+      if (!isNaN(val)) {
+        if (val === 0) delete data.carryovers[key]; else data.carryovers[key] = val;
+        save();
+      }
+      render();
+    };
+    input.addEventListener("blur", commit);
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); input.blur(); }
+      if (ev.key === "Escape") { committed = true; render(); }
+    });
+  });
+  const sg = $("carrySuggest");
+  if (sg) sg.addEventListener("click", () => {
+    data.carryovers[key] = Math.round(prevRest * 100) / 100;
+    save();
+    render();
+    showToast("Report défini");
+  });
+}
+
 function txnsForMonth(d) {
   const key = monthKey(d);
   return data.transactions.filter(t => t.date.slice(0, 7) === key);
@@ -692,7 +766,9 @@ function render() {
   $("totalIncome").textContent = fmt(totalIncome);
   $("totalExpense").textContent = fmt(totalExpense);
   $("totalTransfer").textContent = fmt(totalTransfer);
-  $("totalNet").textContent = fmt(totalIncome - totalExpense - totalTransfer);
+  const carry = getCarryover(currentMonth);
+  $("totalNet").textContent = fmt(carry + totalIncome - totalExpense - totalTransfer);
+  renderCarryover(totalIncome - totalExpense - totalTransfer);
 
   renderList("incomeList", incomes, "income");
   renderList("expenseList", expenses, "expense");
@@ -1307,6 +1383,7 @@ $("importFile").addEventListener("change", (e) => {
         }
         if (!Array.isArray(data.savings.withdrawals)) data.savings.withdrawals = [];
         if (typeof data.savings.base !== "number") data.savings.base = 0;
+        if (!data.carryovers || typeof data.carryovers !== "object") data.carryovers = {};
         currentListId = data.noteLists[0].id;
         save();
         render();
@@ -1626,6 +1703,7 @@ $("driveRestoreBtn").addEventListener("click", async () => {
     const parsed = await res.json();
     if (Array.isArray(parsed.transactions)) {
       data = parsed;
+      if (!data.carryovers || typeof data.carryovers !== "object") data.carryovers = {};
       if (!Array.isArray(data.noteLists) || data.noteLists.length === 0) {
         data.noteLists = [{ id: uid(), name: "Général", notes: [] }];
       }

@@ -27,6 +27,8 @@
     --red-bg: rgba(255,92,122,0.10);
     --gold: #7C5CFF;
     --gold-bg: rgba(124,92,255,0.12);
+    --blue: #4DD8FF;
+    --blue-bg: rgba(77,216,255,0.10);
     --btn-ink: #060814;
     --glow: rgba(124,92,255,0.35);
     --glow-soft: rgba(90,130,255,0.18);
@@ -90,11 +92,11 @@
   .sav-month.current { background: var(--gold-bg); border-left: 2px solid var(--gold); border-radius: 4px; }
   .sav-month.current .sav-month-name::after { content: " · ce mois"; color: var(--gold); font-size: 11px; text-transform: none; }
 
-  .carry-card { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 12px; margin-bottom: 4px; border: 1px solid rgba(78,240,168,0.4); border-radius: 8px; background: var(--green-bg); box-shadow: 0 0 12px rgba(78,240,168,0.12); }
+  .carry-card { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 12px; margin-bottom: 4px; border: 1px solid rgba(77,216,255,0.45); border-radius: 8px; background: var(--blue-bg); box-shadow: 0 0 12px rgba(77,216,255,0.15); }
   .carry-title { font-size: 14.5px; font-weight: 600; }
   .carry-sub { font-size: 11px; color: var(--muted); }
-  .carry-amount { font-family: 'Share Tech Mono', monospace; font-size: 15px; color: var(--green); cursor: pointer; border-bottom: 1px dotted currentColor; white-space: nowrap; }
-  .carry-suggest { background: none; border: none; color: var(--gold); font-family: 'Rajdhani', sans-serif; font-size: 12px; cursor: pointer; padding: 4px 0 0; text-decoration: underline; }
+  .carry-amount { font-family: 'Share Tech Mono', monospace; font-size: 15px; color: var(--blue); text-shadow: 0 0 6px rgba(77,216,255,0.4); cursor: pointer; border-bottom: 1px dotted currentColor; white-space: nowrap; }
+  .carry-suggest { background: none; border: none; color: var(--blue); font-family: 'Rajdhani', sans-serif; font-size: 12px; cursor: pointer; padding: 4px 0 0; text-decoration: underline; }
 
   .copy-btn {
     width: 100%; padding: 9px; margin-bottom: 18px; border-radius: 7px;
@@ -118,6 +120,7 @@
   }
   .section-title.income { color: var(--green); border-color: var(--green); text-shadow: 0 0 8px rgba(78,240,168,0.45); }
   .section-title.expense { color: var(--red); border-color: var(--red); text-shadow: 0 0 8px rgba(255,92,122,0.45); }
+  .section-title.carry { color: var(--blue); border-color: var(--blue); text-shadow: 0 0 8px rgba(77,216,255,0.45); }
   .section-title.transfer { color: var(--gold); border-color: var(--gold); text-shadow: 0 0 8px var(--glow); }
 
   .txn-row {
@@ -413,7 +416,7 @@
         <button class="copy-btn" id="copySpecificConfirm">Copier</button>
       </div>
 
-      <div class="section-title income">Report du mois précédent</div>
+      <div class="section-title carry">Report du mois précédent</div>
       <div id="carryBox"></div>
 
       <div class="section-title income">Revenus</div>
